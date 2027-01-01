@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob: data:; media-src 'self' blob: mediastream:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="description" content="Scancat — scan documents from your camera or photos, entirely in the browser. Live edge detection, perspective correction, scanner-style cleanup, multi-page PDF. No uploads, no servers, no analytics.">
+<title>Scancat Blood · Scan, compare and redact</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header class="top">
+  <a class="brand" href="./" aria-label="Scancat home">
+    <svg class="mark" viewBox="0 0 120 52" aria-hidden="true" focusable="false">
+      <rect x="4" y="6" width="44" height="40" rx="3" fill="var(--paper)" stroke="currentColor" stroke-width="3"/>
+      <rect x="4" y="22" width="44" height="3" fill="var(--scan)"/>
+      <rect x="12" y="13" width="20" height="3" fill="currentColor" opacity="0.6"/>
+      <rect x="12" y="32" width="28" height="2" fill="currentColor" opacity="0.35"/>
+      <rect x="12" y="38" width="22" height="2" fill="currentColor" opacity="0.35"/>
+      <polygon points="82,30 90,8 101,30" fill="currentColor"/>
+      <polygon points="103,30 111,8 119,30" fill="currentColor"/>
+      <rect x="78" y="28" width="42" height="20" rx="4" fill="currentColor"/>
+      <circle cx="92" cy="38" r="3.2" fill="var(--paper)"/>
+      <circle cx="108" cy="38" r="3.2" fill="var(--paper)"/>
+    </svg>
+    <span class="wordmark">Scancat</span><span class="edition mono">Blood</span>
+  </a>
+  <div class="stamp" role="note" aria-label="100 percent local, no uploads ever">
+    100% local
+    <span>no uploads · ever</span>
+  </div>
+  <a class="srclink mono" href="https://github.com/nipunbatra/scancat-blood">source ↗</a>
+</header>
+
+<main>
+
+<input id="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden>
+<section id="hero">
+  <div class="intro">
+    <h1>Your webcam is a <span class="hl">scanner</span>.</h1>
+    <p class="lede">Hold a page up to your camera or drop in a stack of photos. Straighten scans, compare pages and black out private details before saving one PDF.</p>
+    <div class="startrow">
+      <button id="start" class="btn primary big" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h4l2-3h6l2 3h4v14H3Z"/><circle cx="12" cy="13" r="4"/></svg>Start camera</button>
+      <button id="import" class="btn big" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3ZM3 17l6-6 5 5 3-3 4 4"/><circle cx="15.5" cy="8.5" r="1.5"/></svg>Import photos</button>
+    </div>
+    <p class="hint mono">Drop or paste photos here · JPG, PNG and WebP</p>
+    <a class="textbtn benchlink" href="compare/" target="_blank" rel="noopener">Test speed on this device ↗</a>
+  </div>
+  <figure class="example">
+    <div class="compare">
+      <canvas id="before" width="760" height="520"></canvas>
+      <canvas id="after" width="760" height="520"></canvas>
+      <div id="split" aria-hidden="true"><span>‹ ›</span></div>
+      <span class="tag mono">photo</span><span class="tag mono">scan</span>
+      <input id="reveal" type="range" min="0" max="100" value="44" aria-label="Show more of the sample photo">
+    </div>
+    <figcaption><span class="mono hint">Slide to compare</span><button id="sample" type="button" class="textbtn">Try this page ↗</button></figcaption>
+  </figure>
+</section>
+<p id="camerr" class="err mono" role="alert" hidden></p>
+<section id="scanner" hidden>
+  <div class="stage">
+    <div class="toolbar">
+      <button id="cameraToggle" class="btn" type="button">Start camera</button>
+      <button id="add" class="btn" type="button">+ Add photos</button>
+      <span id="engine" class="mono" aria-live="off"></span>
+    </div>
+    <div class="desk sheet" id="desk" hidden>
+      <button class="preview" type="button" id="preview" aria-label="Edit selected page"><img id="current" alt=""></button>
+      <div class="reviewbar">
+        <button class="btn" id="prev" type="button" aria-label="Previous page">←</button>
+        <span class="mono" id="position"></span>
+        <button class="btn" id="next" type="button" aria-label="Next page">→</button>
+        <button class="btn primary" id="edit" type="button">Edit page</button>
+      </div>
+      <p id="assessment" hidden></p>
+    </div>
+    <div class="progress retaking" id="retaking" hidden>
+      <span id="retakeHint" role="status"></span>
+      <button type="button" id="cancelRetake" class="btn small">Cancel retake</button>
+    </div>
+    <div class="viewport sheet" id="viewport">
+      <video id="video" autoplay playsinline muted></video>
+      <svg id="overlay" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+        <polygon id="quad" points=""/>
+        <g id="dots"></g>
+      </svg>
+      <div id="flash" aria-hidden="true"></div>
+      <div class="pillrow">
+        <div id="pill" class="pill mono" role="status" aria-live="polite">starting camera…</div>
+        <svg id="ring" class="ring" viewBox="0 0 36 36" hidden aria-hidden="true">
+          <circle class="bg" cx="18" cy="18" r="15.5"/>
+          <circle id="ringfg" class="fg" cx="18" cy="18" r="15.5"/>
+        </svg>
+      </div>
+    </div>
+    <div class="progress" id="progress" hidden>
+      <span class="mono" id="progressmsg" role="status"></span>
+      <button id="cancelImport" class="btn small" type="button" hidden>Stop import</button>
+    </div>
+    <div class="controls">
+      <button id="shutter" class="shutter" type="button" aria-label="Capture page (space)" title="Capture (space)"><span></span></button>
+      <div class="ctls">
+        <label class="ctl"><span class="k mono">camera</span><select id="camera" aria-label="Camera"></select></label>
+        <label class="ctl"><span class="k mono">look</span>
+          <select id="mode" aria-label="Enhancement">
+            <option value="color">colour</option>
+            <option value="gray">greyscale</option>
+            <option value="bw">black &amp; white</option>
+            <option value="original">original</option>
+          </select></label>
+        <label class="ctl"><span class="k mono">page</span>
+          <select id="pagesize" aria-label="PDF page size">
+            <option value="fit">fit scan</option>
+            <option value="a4">A4</option>
+            <option value="letter">Letter</option>
+          </select></label>
+        <label class="ctl chk"><input type="checkbox" id="auto" checked> <span>auto-capture when steady</span></label>
+        <label class="ctl chk"><input type="checkbox" id="sound" checked> <span>shutter sound</span></label>
+      </div>
+      <span id="res" class="mono res" aria-label="Camera resolution"></span>
+    </div>
+    <p id="keys" class="keys mono">space captures · ⌫ removes the last page · ⌘S / ctrl+S downloads the PDF</p>
+  </div>
+
+  <aside class="tray sheet" id="tray" aria-label="Scanned pages">
+    <div class="tray-head">
+      <span id="count" class="mono">no pages yet</span>
+      <button id="clear" class="btn ghost small" type="button" disabled>clear all</button>
+    </div>
+    <button id="pair" class="btn ghost" type="button" hidden>Compare pages</button>
+    <button id="review" type="button" class="review" hidden></button>
+    <ol id="pages" class="pages"></ol>
+    <p id="trayhint" class="trayhint">Captured pages stack up here. Click a page to rotate it, fix its
+    corners, or delete it; drag to reorder.</p>
+    <div class="filesizes mono" id="sizes" hidden></div>
+    <div class="tray-foot">
+      <button id="pdf" class="btn primary" type="button" disabled>Download PDF</button>
+      <button id="share" class="btn" type="button" hidden>Share PDF</button>
+      <button id="jpgs" class="btn ghost" type="button" disabled title="Download every page as a JPEG">JPEGs</button>
+    </div>
+  </aside>
+</section>
+
+<section id="facts" class="facts" aria-label="How Scancat works">
+  <div class="fact">
+    <h2 class="mono">Find the edges</h2>
+    <p>Hold still for auto-capture or press space. For photos, select several files at once. You can adjust the four corners on any page.</p>
+  </div>
+  <div class="fact">
+    <h2 class="mono">Check your pages</h2>
+    <p>Review dark, blurred or faint pages before saving. Pick colour, greyscale or black and white, and reorder the scans as you go.</p>
+  </div>
+  <div class="fact">
+    <h2 class="mono">Keep it local</h2>
+    <p>Images stay in this tab. No account or upload is needed. Download your PDF or JPEGs before closing or reloading the page.</p>
+  </div>
+</section>
+</main>
+
+<input id="replacefile" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+<div id="editor" class="modal" hidden role="dialog" aria-modal="true" aria-label="Edit page">
+  <div class="modal-card sheet">
+    <div class="modal-bar">
+      <span id="edtitle" class="mono">page 1</span>
+      <div class="modal-acts">
+        <button id="edrotl" class="btn ghost" type="button" aria-label="Rotate left" title="Rotate left">⟲</button>
+        <button id="edrotr" class="btn ghost" type="button" aria-label="Rotate right" title="Rotate right">⟳</button>
+        <select id="edmode" class="btn ghost" aria-label="Look for this page">
+          <option value="">look: as set</option>
+          <option value="color">colour</option>
+          <option value="gray">greyscale</option>
+          <option value="bw">black &amp; white</option>
+          <option value="original">original</option>
+        </select>
+        <button id="edcorners" class="btn ghost" type="button">adjust corners</button>
+        <button id="blackout" class="btn ghost" type="button">redact</button>
+        <button id="edcopy" class="btn ghost" type="button" title="Copy the page image to the clipboard">copy</button>
+        <button id="eddl" class="btn ghost" type="button" title="Download this page as a JPEG">jpeg</button>
+        <button id="eddel" class="btn ghost danger" type="button">delete</button>
+        <button id="edclose" class="btn" type="button">done</button>
+      </div>
+    </div>
+    <div class="edtools" id="edtools">
+      <button id="compare" class="btn" type="button" aria-pressed="false">View source</button>
+      <button id="replace" class="btn" type="button">Replace photo</button>
+      <button id="retake" class="btn primary" type="button" hidden>Retake with camera</button>
+      <button id="earlier" class="btn" type="button">Move earlier</button>
+      <button id="later" class="btn" type="button">Move later</button>
+      <span id="edwarning" hidden></span>
+    </div>
+    <div class="modal-body">
+      <div id="edview"><img id="edimg" alt="Scanned page"></div>
+      <div id="cornerpane" hidden>
+        <p class="cornerhint mono" id="cornerhint" role="status">drag the corners onto the page's corners</p>
+        <div class="cornerwrap" id="cornerwrap">
+          <canvas id="cornercv"></canvas>
+          <svg id="cornersvg" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+            <polygon id="cornerpoly"/>
+            <circle class="h" data-i="0"/><circle class="h" data-i="1"/><circle class="h" data-i="2"/><circle class="h" data-i="3"/>
+          </svg>
+        </div>
+        <div class="cornerbar">
+          <button id="cornerfull" class="btn ghost" type="button">whole frame</button>
+          <span class="grow"></span>
+          <button id="cornercancel" class="btn ghost" type="button">cancel</button>
+          <button id="cornerapply" class="btn primary" type="button">apply</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<dialog id="redactor" aria-labelledby="redactLabel">
+  <div class="toolhead">
+    <h2 id="redactLabel">Redact scan</h2>
+    <button class="btn" id="undoMark" type="button">Undo</button>
+    <button class="btn" id="cancelMark" type="button">Cancel</button>
+  </div>
+  <p>Drag across details to cover them. Leave a little space around each word.</p>
+  <div class="markarea"><canvas id="markCanvas" aria-label="Draw opaque black rectangles on this scan"></canvas></div>
+  <div class="commitrow">
+    <p id="markInfo" role="status"></p>
+    <button id="applyMarks" type="button" class="btn primary">Apply permanently</button>
+  </div>
+</dialog>
+<dialog id="comparer" aria-labelledby="compareLabel">
+  <div class="toolhead">
+    <h2 id="compareLabel">Compare pages</h2>
+    <button id="closePair" type="button" class="btn primary">Done</button>
+  </div>
+  <div class="pairtools">
+    <select id="leftPage" class="btn" aria-label="First page"></select>
+    <select id="rightPage" class="btn" aria-label="Second page"></select>
+    <button id="overlaySwitch" class="btn" aria-pressed="false" type="button">Overlay</button>
+  </div>
+  <div class="twopages" id="pairView">
+    <img id="leftScan" alt="First scan">
+    <img id="rightScan" alt="Second scan">
+  </div>
+  <div id="blend" hidden>
+    <span id="leftName"></span>
+    <input type="range" min="0" max="100" value="50" id="blendRatio" aria-label="Blend the two scans">
+    <span id="rightName"></span>
+  </div>
+</dialog>
+
+<footer class="foot mono">
+  Scancat · a sibling of <a href="https://nipunbatra.github.io/redacat/">Redacat</a> and
+  <a href="https://nipunbatra.github.io/diffcat/">Diffcat</a> ·
+  <a href="https://github.com/nipunbatra/scancat-blood">source</a> · MIT
+</footer>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

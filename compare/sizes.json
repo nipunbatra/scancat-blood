@@ -1,0 +1,37 @@
+{
+  "original": {
+    "raw": 83962,
+    "gzip9": 33640,
+    "bytes": {
+      "/index.html": 9252,
+      "/css/style.css": 12742,
+      "/assets/fonts/archivo-black.woff2": 9792,
+      "/favicon.svg": 797,
+      "/js/app.js": 25627,
+      "/js/pdf.js": 3550,
+      "/js/vision.js": 21464,
+      "/js/worker.js": 738
+    }
+  },
+  "blood": {
+    "raw": 136622,
+    "gzip9": 51782,
+    "bytes": {
+      "/index.html": 13684,
+      "/css/style.css": 20664,
+      "/assets/fonts/archivo-black.woff2": 9792,
+      "/favicon.svg": 797,
+      "/js/app.js": 39822,
+      "/js/pdf.js": 4083,
+      "/js/vision.js": 21464,
+      "/js/worker.js": 2559,
+      "/js/blood.js": 1794,
+      "/js/documents.js": 5675,
+      "/js/photos.js": 1910,
+      "/js/quality.js": 1035,
+      "/js/sample.js": 1875,
+      "/js/scancat.wasm": 11468
+    }
+  },
+  "wasm": 11468
+}

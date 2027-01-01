@@ -1,0 +1,132 @@
+namespace scancat
+
+// The values and the Float32 rounding points follow vision.js. A line of
+// suffixes plus a running prefix give a clipped maximum in linear time.
+// Each full window spans at most two blocks of width 2*r+1.
+priv fn lift(src: [f32], mut dst: [f32], mut suffix: [f32],
+             lines: u64, len: u64, stride: u64, pitch: u64, r: u64) {
+    let k = 2*r + 1
+    for line in 0..lines {
+        let start = line * pitch
+        let end = len
+        while end > 0 {
+            let first = ((end-1)/k)*k
+            let mx = 0.0f32
+            while end > first {
+                end -= 1
+                let x = src[start+end*stride]
+                if x > mx { mx = x }
+                suffix[end] = mx
+            }
+        }
+        let mx = 0.0f32
+        let stop = k
+        for j in 0..len {
+            if j == stop { mx = 0.0f32; stop += k }
+            let x = src[start+j*stride]
+            if x > mx { mx = x }
+            if j >= r {
+                dst[start+(j-r)*stride] = if j+1 >= k { std.num.max(mx,suffix[j+1-k]) } else { mx }
+            }
+        }
+        for j in len..len+r {
+            let lo = if j+1 >= k { j+1-k } else { 0u64 }
+            dst[start+(j-r)*stride] = if lo/k == (len-1)/k { suffix[lo] } else { std.num.max(suffix[lo],mx) }
+        }
+    }
+}
+
+@inline
+priv fn gray(rgba: [u8], j: u64) -> f32 {
+    (0.299*rgba[j].to_f64()+0.587*rgba[j+1].to_f64()+0.114*rgba[j+2].to_f64()).to_f32()
+}
+
+@inline
+priv fn byte(v: f64) -> u8 {
+    // IEEE-754 spacing at 2^52 is one. Addition rounds the clamped value
+    // to nearest-even, exactly like storing it in a JS Uint8ClampedArray.
+    let add = 4503599627370496.0
+    let bounded = std.num.min(255.0,std.num.max(0.0,v))
+    ((add + bounded).to_bits() & 255u64).to_u8()
+}
+
+// Rolling column sums avoid a full image of Float64 integral values.
+// In the first pass store gain (colour) or flattened luminance (gray/BW).
+// For BW a second pass compares luminance against its local mean.
+priv fn flatten(src: [f32], mut dst: [f32], mut cols: [f64], rgba: [u8],
+                w: u64, h: u64, radius: u64, mode: u32) -> f64 {
+    let hist = [0u32; 61]
+    for x in 0..w { cols[x] = 0.0 }
+    let bottom: u64 = 0
+    let top: u64 = 0
+    for y in 0..h {
+        if y > radius {
+            for x in 0..w { cols[x] -= src[top*w+x].to_f64() }
+            top += 1
+        }
+        while bottom < h && bottom <= y+radius {
+            for x in 0..w { cols[x] += src[bottom*w+x].to_f64() }
+            bottom += 1
+        }
+        let left: u64 = 0
+        let right: u64 = 0
+        let sum = 0.0
+        for x in 0..w {
+            if x > radius { sum -= cols[left]; left += 1 }
+            while right < w && right <= x+radius { sum += cols[right]; right += 1 }
+            let mean = (sum/((bottom-top)*(right-left)).to_f64()).to_f32().to_f64()
+            let i = y*w+x
+            if mode == 3 {
+                dst[i] = if src[i].to_f64() < std.num.min(mean-22.0,205.0) { 0.0f32 } else { 255.0f32 }
+            } else {
+                let gain = std.num.min(4.0,236.0/std.num.max(30.0,mean)).to_f32()
+                let lum = std.num.min(255.0,gray(rgba,4*i).to_f64()*gain.to_f64()).to_f32()
+                dst[i] = if mode == 0 { gain } else { lum }
+                if mode < 2 { hist[std.num.min(60u64,lum.to_u64())] += 1 }
+            }
+        }
+    }
+    let acc: u64 = 0
+    for i in 0..61u64 {
+        acc += hist[i].to_u64()
+        if acc.to_f64() >= 0.01*(w*h).to_f64() { return i.to_f64() }
+    }
+    60.0
+}
+
+// JS allocates nonoverlapping buffers. 0 colour, 1 greyscale, 2 black and white.
+@export("enhance")
+pub fn enhance(mut rgba: [u8], mut a: [f32], mut b: [f32], mut suffix: [f32],
+               mut cols: [f64], width: u32, height: u32, mode: u32) -> i32 {
+    let w = width.to_u64()
+    let h = height.to_u64()
+    let side = std.num.min(w,h)
+    if side < 8 || w > 2600 || h > 2600 || mode > 2 { return -1 }
+    let n = w*h
+    if rgba.len() != 4*n || a.len() != n || b.len() != n || suffix.len() < std.num.max(w,h) || cols.len() < w { return -1 }
+    for i in 0..n { a[i] = gray(rgba,4*i) }
+    let r = std.num.max(2u64,(side+125)/250)
+    lift(a,mut b,mut suffix,h,w,1,w,r)
+    lift(b,mut a,mut suffix,w,h,w,1,r)
+    let black = flatten(a,mut b,mut cols,rgba,w,h,std.num.max(8u64,(side+12)/24),mode)
+    let scale = 255.0/(232.0-black)
+    if mode == 2 {
+        let _ = flatten(b,mut a,mut cols,rgba,w,h,std.num.max(6u64,(side+20)/40),3)
+    }
+    for i in 0..n {
+        let j = 4*i
+        if mode == 0 {
+            let g = b[i].to_f64()
+            rgba[j] = byte((rgba[j].to_f64()*g-black)*scale)
+            rgba[j+1] = byte((rgba[j+1].to_f64()*g-black)*scale)
+            rgba[j+2] = byte((rgba[j+2].to_f64()*g-black)*scale)
+        } else {
+            let v = if mode == 2 { a[i].to_u8() } else { byte((b[i].to_f64()-black)*scale) }
+            rgba[j] = v
+            rgba[j+1] = v
+            rgba[j+2] = v
+        }
+        rgba[j+3] = 255
+    }
+    0
+}

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Compare scans · Scancat</title>
+<link rel="icon" href="../favicon.svg">
+<link rel="stylesheet" href="../css/style.css">
+<link rel="stylesheet" href="../tools/compare.css">
+<main>
+  <nav>
+    <a class="brand" href="../"><img width="32" height="32" alt="" src="../favicon.svg"><span class="wordmark">scancat</span></a>
+    <a href="../baseline/" target="_blank" rel="noopener">Original app ↗</a>
+    <a href="../?engine=js" target="_blank" rel="noopener">JS control ↗</a>
+    <a href="../" class="btn primary" target="_blank" rel="noopener">Open Blood build ↗</a>
+  </nav>
+  <h1>Compare <span class="hl">scans</span>.</h1>
+  <p>Both workers receive the same image and crop. Use the practice sheet or choose a photo from your device.</p>
+  <form>
+    <input id="file" hidden type="file" accept="image/jpeg,image/png,image/webp">
+    <button id="choose" type="button" class="btn">Choose photo</button>
+    <button id="reset" type="button" class="btn" hidden>Use practice sheet</button>
+    <select id="look" class="btn" aria-label="Scan look">
+      <option value="color">Colour</option>
+      <option value="gray">Greyscale</option>
+      <option value="bw">Black &amp; white</option>
+    </select>
+    <button id="run" type="button" class="btn primary">Run again</button>
+  </form>
+  <output id="result" aria-live="polite">Preparing the practice sheet…</output>
+  <p class="weight" id="weight"></p>
+  <div class="pair">
+    <figure><figcaption>Original · 71cb3e2 <span id="oldTime"></span></figcaption><canvas id="old" class="sheet"></canvas></figure>
+    <figure><figcaption><span id="newLabel">Blood · WASM</span> <span id="newTime"></span></figcaption><canvas id="new" class="sheet"></canvas></figure>
+  </div>
+  <p class="note">Each number is the median of nine warm scans, including perspective correction, cleanup and worker messages. The two workers take turns. This test limits photos to 1600 px on the long side to save phone memory. Scancat can export up to 2600 px.</p>
+</main>
+<script type="module" src="../tools/compare.js"></script>
+</html>
